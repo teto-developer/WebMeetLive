@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>SwiftMeet</title>
+<style>
+body{
+    font-family:sans-serif;
+    text-align:center;
+    background:#111;
+    color:white;
+}
+
+input{
+    padding:10px;
+    margin:5px;
+    width:200px;
+}
+
+button{
+    padding:10px 20px;
+    margin:10px;
+}
+video{
+    width:300px;
+    border-radius:10px;
+    margin:10px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>SwiftMeet</h1>
+
+<input id="room" placeholder="Room ID"><br>
+<input id="pass" type="password" placeholder="Password"><br>
+
+<button onclick="joinRoom()">Join</button>
+
+<h3>Local</h3>
+<div id="local"></div>
+
+<h3>Remote</h3>
+<div id="remote"></div>
+
+<script src="https://download.agora.io/sdk/release/AgoraRTC_N.js"></script>
+
+<script>
+
+const APP_ID = "YOUR_APP_ID";   // ← ここを変更
+
+let client;
+let localTrack;
+
+async function joinRoom(){
+
+    const room = document.getElementById("room").value;
+    const password = document.getElementById("pass").value;
+
+    if(!room || !password){
+        alert("Room and Password required");
+        return;
+    }
+
+    // ===== 認証API =====
+    const res = await fetch(
+        "https://swiftmeet.netlify.app/.netlify/functions/join-room",
+        {
+            method:"POST",
+            headers:{
+                "Content-Type":"application/json"
+            },
+            body: JSON.stringify({
+                room,
+                password
+            })
+        }
+    );
+
+    const data = await res.json();
+
+    if(!data.token){
+        alert("Join failed");
+        return;
+    }
+
+    // ===== Agora Join =====
+    client = AgoraRTC.createClient({
+        mode:"rtc",
+        codec:"vp8"
+    });
+
+    await client.join(
+        APP_ID,
+        room,
+        data.token,
+        data.uid
+    );
+
+    // カメラ取得
+    localTrack = await AgoraRTC.createCameraVideoTrack();
+    localTrack.play("local");
+
+    await client.publish([localTrack]);
+
+    // 受信映像
+    client.on("user-published", async (user, mediaType)=>{
+        await client.subscribe(user, mediaType);
+
+        if(mediaType === "video"){
+            const remoteDiv = document.getElementById("remote");
+            user.videoTrack.play(remoteDiv);
+        }
+
+        if(mediaType === "audio"){
+            user.audioTrack.play();
+        }
+    });
+
+    alert("Joined Room!");
+}
+
+</script>
+
+</body>
+</html>
